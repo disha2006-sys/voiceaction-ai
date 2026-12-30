@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+venv/
+venv312/
+__pycache__/
+*.pyc
+chroma_db/
+local_test_db/
+
+# Test databases
+backend/test_db/
+backend/chroma_db/
+backend/requirements_old.txt
