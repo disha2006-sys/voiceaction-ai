@@ -1,8 +1,7 @@
-
 import streamlit as st
 import requests
 
-BASE_URL ="https://voiceaction-ai.onrender.com"
+BASE_URL = "https://voiceaction-ai.onrender.com"
 
 st.set_page_config(
     page_title="VoiceAction AI",
@@ -58,7 +57,6 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
 section[data-testid="stSidebar"] {
     border-right: 1px solid rgba(128,128,128,0.2);
 }
-
 </style>
 """, unsafe_allow_html=True)
 
@@ -87,69 +85,198 @@ if "user" not in st.session_state:
     st.session_state.user = None
 
 
-# ---------------- LOGIN ----------------
+# ---------------- LOGIN / REGISTRATION ----------------
 
 if not st.session_state.token:
 
-    st.subheader("🔐 Login to Your Account")
+    login_tab, register_tab = st.tabs([
+        "🔐 Login",
+        "📝 Create Account"
+    ])
 
-    with st.container(border=True):
+    # LOGIN
 
-        email = st.text_input(
-            "Email Address",
-            placeholder="Enter your email"
-        )
+    with login_tab:
 
-        password = st.text_input(
-            "Password",
-            type="password",
-            placeholder="Enter your password"
-        )
+        st.subheader("Login to Your Account")
 
-        if st.button("🚀 Login", use_container_width=True):
+        with st.container(border=True):
 
-            if not email or not password:
-                st.warning("Please enter email and password.")
+            email = st.text_input(
+                "Email Address",
+                placeholder="Enter your email",
+                key="login_email"
+            )
 
-            else:
-                try:
-                    response = requests.post(
-                        f"{BASE_URL}/login",
-                        data={
-                            "username": email,
-                            "password": password
-                        },
-                        timeout=30
-                    )
+            password = st.text_input(
+                "Password",
+                type="password",
+                placeholder="Enter your password",
+                key="login_password"
+            )
 
-                    if response.status_code == 200:
+            if st.button("🚀 Login", use_container_width=True):
 
-                        token = response.json()["access_token"]
+                if not email.strip() or not password:
 
-                        st.session_state.token = token
+                    st.warning("Please enter email and password.")
 
-                        profile_response = requests.get(
-                            f"{BASE_URL}/profile",
-                            headers={
-                                "Authorization": f"Bearer {token}"
+                else:
+
+                    try:
+
+                        response = requests.post(
+                            f"{BASE_URL}/login",
+                            data={
+                                "username": email.strip(),
+                                "password": password
                             },
                             timeout=30
                         )
 
-                        if profile_response.status_code == 200:
-                            st.session_state.user = profile_response.json()
-                            st.success("Login successful!")
-                            st.rerun()
+                        if response.status_code == 200:
+
+                            token = response.json()["access_token"]
+
+                            profile_response = requests.get(
+                                f"{BASE_URL}/profile",
+                                headers={
+                                    "Authorization": f"Bearer {token}"
+                                },
+                                timeout=30
+                            )
+
+                            if profile_response.status_code == 200:
+
+                                st.session_state.token = token
+                                st.session_state.user = profile_response.json()
+
+                                st.success("Login successful!")
+                                st.rerun()
+
+                            else:
+
+                                st.error("Could not load user profile.")
 
                         else:
-                            st.session_state.token = None
-                            st.error("Could not load user profile.")
 
-                    else:
-                        st.error("Invalid email or password.")
+                            try:
+                                message = response.json().get(
+                                    "detail",
+                                    "Invalid email or password."
+                                )
+                            except ValueError:
+                                message = "Invalid email or password."
 
-                except requests.RequestException as e:
-                    st.error(f"Backend connection error: {e}")
+                            st.error(message)
+
+                    except requests.RequestException as e:
+
+                        st.error(f"Backend connection error: {e}")
+
+
+    # REGISTRATION
+
+    with register_tab:
+
+        st.subheader("Create a New Account")
+
+        with st.container(border=True):
+
+            reg_name = st.text_input(
+                "Full Name",
+                placeholder="Enter your name",
+                key="reg_name"
+            )
+
+            reg_email = st.text_input(
+                "Email Address",
+                placeholder="Enter your email",
+                key="reg_email"
+            )
+
+            reg_password = st.text_input(
+                "Password",
+                type="password",
+                placeholder="Create a password",
+                key="reg_password"
+            )
+
+            reg_role = st.selectbox(
+                "Register As",
+                ["Staff", "Manager"],
+                key="reg_role"
+            )
+
+            invite_code = ""
+
+            if reg_role == "Manager":
+
+                invite_code = st.text_input(
+                    "Manager Invite Code",
+                    type="password",
+                    key="manager_invite_code"
+                )
+
+                st.caption(
+                    "Manager registration requires the private invite code."
+                )
+
+            if st.button("📝 Register", use_container_width=True):
+
+                if not reg_name.strip() or not reg_email.strip() or not reg_password:
+
+                    st.warning("Please fill in all required fields.")
+
+                elif len(reg_password) < 6:
+
+                    st.warning("Password must be at least 6 characters long.")
+
+                elif reg_role == "Manager" and not invite_code:
+
+                    st.warning("Please enter the Manager Invite Code.")
+
+                else:
+
+                    payload = {
+                        "name": reg_name.strip(),
+                        "email": reg_email.strip(),
+                        "password": reg_password,
+                        "role": reg_role.lower()
+                    }
+
+                    if reg_role == "Manager":
+                        payload["manager_invite_code"] = invite_code
+
+                    try:
+
+                        response = requests.post(
+                            f"{BASE_URL}/register",
+                            json=payload,
+                            timeout=30
+                        )
+
+                        if response.status_code in (200, 201):
+
+                            st.success(
+                                "Registration successful! Please switch to Login."
+                            )
+
+                        else:
+
+                            try:
+                                message = response.json().get(
+                                    "detail",
+                                    response.text
+                                )
+                            except ValueError:
+                                message = response.text
+
+                            st.error(f"Registration failed: {message}")
+
+                    except requests.RequestException as e:
+
+                        st.error(f"Backend connection error: {e}")
 
     st.stop()
 
@@ -161,6 +288,7 @@ headers = {
 }
 
 try:
+
     profile_response = requests.get(
         f"{BASE_URL}/profile",
         headers=headers,
@@ -172,8 +300,10 @@ try:
         st.error("Session expired. Please login again.")
 
         if st.button("Login Again"):
+
             st.session_state.token = None
             st.session_state.user = None
+
             st.rerun()
 
         st.stop()
@@ -182,6 +312,7 @@ try:
     st.session_state.user = user
 
 except requests.RequestException as e:
+
     st.error(f"Backend connection error: {e}")
     st.stop()
 
@@ -202,6 +333,7 @@ with st.sidebar:
     st.divider()
 
     st.markdown("### 🟢 System Status")
+
     st.write("Backend Connected")
     st.write("AI Assistant Ready")
 
@@ -223,6 +355,7 @@ user_map = {}
 if user["role"].lower() == "manager":
 
     try:
+
         users_response = requests.get(
             f"{BASE_URL}/users",
             headers=headers,
@@ -230,6 +363,7 @@ if user["role"].lower() == "manager":
         )
 
         if users_response.status_code == 200:
+
             users = users_response.json()
 
             user_map = {
@@ -238,6 +372,7 @@ if user["role"].lower() == "manager":
             }
 
     except requests.RequestException:
+
         st.warning("Could not load team members.")
 
 
@@ -265,8 +400,6 @@ with tab1:
 
     st.subheader("📌 Workflow Management")
 
-    # CREATE WORKFLOW - MANAGER ONLY
-
     if user["role"].lower() == "manager":
 
         with st.expander("➕ Create New Workflow", expanded=False):
@@ -283,51 +416,68 @@ with tab1:
 
             if users:
 
-                selected_user = st.selectbox(
-                    "Assign Workflow To",
-                    users,
-                    format_func=lambda u: (
-                        f"{u['name']} ({u['email']})"
+                staff_users = [
+                    u for u in users
+                    if u["role"].lower() == "staff"
+                ]
+
+                if staff_users:
+
+                    selected_user = st.selectbox(
+                        "Assign Workflow To",
+                        staff_users,
+                        format_func=lambda u: (
+                            f"{u['name']} ({u['email']})"
+                        )
                     )
-                )
 
-                if st.button("Create Workflow", use_container_width=True):
+                    if st.button("Create Workflow", use_container_width=True):
 
-                    if not title.strip() or not description.strip():
-                        st.warning("Please enter title and description.")
+                        if not title.strip() or not description.strip():
 
-                    else:
-                        try:
-                            response = requests.post(
-                                f"{BASE_URL}/workflows",
-                                params={
-                                    "title": title,
-                                    "description": description,
-                                    "assigned_to": selected_user["id"]
-                                },
-                                headers=headers,
-                                timeout=30
-                            )
+                            st.warning("Please enter title and description.")
 
-                            if response.status_code == 200:
-                                st.success("Workflow created successfully!")
-                                st.rerun()
+                        else:
 
-                            else:
-                                st.error(response.text)
+                            try:
 
-                        except requests.RequestException as e:
-                            st.error(str(e))
+                                response = requests.post(
+                                    f"{BASE_URL}/workflows",
+                                    params={
+                                        "title": title,
+                                        "description": description,
+                                        "assigned_to": selected_user["id"]
+                                    },
+                                    headers=headers,
+                                    timeout=30
+                                )
+
+                                if response.status_code == 200:
+
+                                    st.success("Workflow created successfully!")
+                                    st.rerun()
+
+                                else:
+
+                                    st.error(response.text)
+
+                            except requests.RequestException as e:
+
+                                st.error(str(e))
+
+                else:
+
+                    st.info("No staff members available.")
 
             else:
+
                 st.info("No team members available.")
 
     else:
+
         st.info("You can view and complete workflows assigned to you.")
 
     st.divider()
-
-    # ALL WORKFLOWS
 
     st.subheader("📌 All Workflows")
 
@@ -391,8 +541,6 @@ with tab1:
                             f"👤 Assigned To: {assigned_name}"
                         )
 
-                        # MARK COMPLETED
-
                         if status != "completed":
 
                             if st.button(
@@ -410,10 +558,7 @@ with tab1:
 
                                     if result.status_code == 200:
 
-                                        st.success(
-                                            "Workflow Completed!"
-                                        )
-
+                                        st.success("Workflow Completed!")
                                         st.rerun()
 
                                     else:
@@ -423,15 +568,19 @@ with tab1:
                                         )
 
                                 except requests.RequestException as e:
+
                                     st.error(str(e))
 
             else:
+
                 st.info("No workflows found.")
 
         else:
+
             st.error(response.text)
 
     except requests.RequestException as e:
+
         st.error(f"Could not load workflows: {e}")
 
 
@@ -459,18 +608,20 @@ with tab2:
                     st.write(f"🆔 User ID: {member['id']}")
 
                     if member["role"].lower() == "manager":
+
                         st.info("Role: Manager")
+
                     else:
+
                         st.success("Role: Staff")
 
         else:
+
             st.info("No team members found.")
 
     else:
 
-        st.info(
-            "Only managers can view all team members."
-        )
+        st.info("Only managers can view all team members.")
 
 
 # ==================================================
@@ -481,9 +632,7 @@ with tab3:
 
     st.subheader("🤖 AI Company Policy Assistant")
 
-    st.write(
-        "Ask questions about company policies."
-    )
+    st.write("Ask questions about company policies.")
 
     question = st.text_area(
         "Your Question",
@@ -520,9 +669,11 @@ with tab3:
                         st.write(answer)
 
                     else:
+
                         st.error(response.text)
 
                 except requests.RequestException as e:
+
                     st.error(str(e))
 
 
@@ -535,45 +686,74 @@ with tab4:
     st.subheader("🎙️ Voice Policy Assistant")
 
     st.write(
-        "Click the button and speak your company policy question."
+        "Record your company policy question using your microphone."
     )
 
     st.info(
-        "Make sure your microphone is connected and ready."
+        "Click the record button, speak your question, and stop recording."
     )
 
-    if st.button(
-        "🎤 Start Voice Assistant",
-        use_container_width=True
-    ):
+    audio_file = st.audio_input(
+        "🎤 Record your question",
+        key="voice_recording"
+    )
 
-        with st.spinner("Listening... Please speak now."):
+    if audio_file is not None:
 
-            try:
+        st.audio(audio_file)
 
-                response = requests.get(
-                    f"{BASE_URL}/api/policy/voice",
-                    headers=headers,
-                    timeout=120
-                )
+        if st.button(
+            "🤖 Ask AI",
+            use_container_width=True,
+            key="ask_voice_ai"
+        ):
 
-                if response.status_code == 200:
+            with st.spinner("Processing your voice..."):
 
-                    data = response.json()
+                try:
 
-                    st.success("Voice recognized successfully!")
+                    response = requests.post(
+                        f"{BASE_URL}/api/policy/voice",
+                        files={
+                            "audio": (
+                                "voice.wav",
+                                audio_file.getvalue(),
+                                "audio/wav"
+                            )
+                        },
+                        headers=headers,
+                        timeout=120
+                    )
 
-                    st.markdown("### 🗣️ Your Question")
-                    st.write(data["voice_question"])
+                    if response.status_code == 200:
 
-                    st.markdown("### 🤖 AI Answer")
-                    st.write(data["answer"])
+                        data = response.json()
 
-                else:
-                    st.error(response.text)
+                        st.success("Voice recognized successfully!")
 
-            except requests.RequestException as e:
-                st.error(str(e))
+                        st.markdown("### 🗣️ Your Question")
+                        st.write(data["voice_question"])
+
+                        st.markdown("### 🤖 AI Answer")
+                        st.write(data["answer"])
+
+                    else:
+
+                        try:
+                            error_message = response.json().get(
+                                "detail",
+                                response.text
+                            )
+                        except ValueError:
+                            error_message = response.text
+
+                        st.error(
+                            f"Voice Assistant Error: {error_message}"
+                        )
+
+                except requests.RequestException as e:
+
+                    st.error(f"Backend connection error: {e}")
 
 
 # ---------------- FOOTER ----------------
