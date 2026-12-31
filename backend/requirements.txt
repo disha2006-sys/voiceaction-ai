@@ -18,3 +18,4 @@ pypdf
 chromadb
 requests
 streamlit
+SpeechRecognition
