@@ -126,6 +126,3 @@ Dashboard: `http://localhost:8501`
 
 GitHub: https://github.com/disha2006-sys
 
-## 📌 Project Status
-
-Core implementation completed. Cloud deployment and final live verification are in progress.
