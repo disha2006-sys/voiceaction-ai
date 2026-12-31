@@ -2,7 +2,7 @@
 import streamlit as st
 import requests
 
-BASE_URL = "http://127.0.0.1:8000"
+BASE_URL ="https://voiceaction-ai.onrender.com"
 
 st.set_page_config(
     page_title="VoiceAction AI",
