@@ -1,11 +1,13 @@
-from fastapi import FastAPI, Depends, HTTPException
-from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
+import os
+
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
+from fastapi.security import OAuth2PasswordRequestForm
+from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
 from database import get_db
 from models import User, Workflow
-from schemas import UserRegister
 from auth import (
     hash_password,
     verify_password,
@@ -25,6 +27,18 @@ app = FastAPI(
 )
 
 
+class RegisterRequest(BaseModel):
+    name: str
+    email: str
+    password: str
+    role: str = "staff"
+    manager_invite_code: str | None = None
+
+
+class PolicyQuestion(BaseModel):
+    question: str
+
+
 @app.get("/")
 def home():
     return {"message": "VoiceAction AI API is running!"}
@@ -32,7 +46,30 @@ def home():
 
 # REGISTER
 @app.post("/register")
-def register(user: UserRegister, db: Session = Depends(get_db)):
+def register(user: RegisterRequest, db: Session = Depends(get_db)):
+
+    role = user.role.strip().lower()
+
+    if role not in ["staff", "manager"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Role must be staff or manager"
+        )
+
+    if role == "manager":
+        invite_code = os.getenv("MANAGER_INVITE_CODE")
+
+        if not invite_code:
+            raise HTTPException(
+                status_code=503,
+                detail="Manager registration is currently unavailable"
+            )
+
+        if user.manager_invite_code != invite_code:
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid manager invite code"
+            )
 
     existing_user = db.query(User).filter(
         User.email == user.email
@@ -46,9 +83,9 @@ def register(user: UserRegister, db: Session = Depends(get_db)):
 
     new_user = User(
         name=user.name,
-        email=user.email,
+        email=str(user.email),
         password=hash_password(user.password),
-        role=user.role
+        role=role
     )
 
     db.add(new_user)
@@ -57,7 +94,8 @@ def register(user: UserRegister, db: Session = Depends(get_db)):
 
     return {
         "message": "User registered successfully",
-        "user_id": new_user.id
+        "user_id": new_user.id,
+        "role": new_user.role
     }
 
 
@@ -129,7 +167,6 @@ def get_users(
     ]
 
 
-
 # MANAGER ACCESS
 @app.get("/manager-test")
 def manager_test(
@@ -147,6 +184,17 @@ def create_workflow(
     current_user: User = Depends(role_required("manager")),
     db: Session = Depends(get_db)
 ):
+    staff = db.query(User).filter(
+        User.id == assigned_to,
+        User.role == "staff"
+    ).first()
+
+    if not staff:
+        raise HTTPException(
+            status_code=404,
+            detail="Staff member not found"
+        )
+
     new_workflow = Workflow(
         title=title,
         description=description,
@@ -218,10 +266,6 @@ def complete_workflow(
 
 
 # POLICY AI
-class PolicyQuestion(BaseModel):
-    question: str
-
-
 @app.post("/api/policy/ask")
 def policy_ask(data: PolicyQuestion):
     answer = ask_policy(data.question)
@@ -239,15 +283,42 @@ def policy_status():
     }
 
 
-# VOICE POLICY AI
-@app.get("/api/policy/voice")
-def voice_policy():
-    question = convert_voice_to_text()
+# VOICE POLICY AI - BROWSER AUDIO UPLOAD
+@app.post("/api/policy/voice")
+async def voice_policy(
+    audio: UploadFile = File(...),
+    current_user: User = Depends(get_current_user)
+):
+    if audio.content_type not in [
+        "audio/wav",
+        "audio/x-wav",
+        "audio/wave"
+    ]:
+        raise HTTPException(
+            status_code=400,
+            detail="Please upload a WAV audio recording"
+        )
+
+    audio_bytes = await audio.read()
+
+    if not audio_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail="Audio recording is empty"
+        )
+
+    if len(audio_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail="Audio file is too large. Maximum size is 10 MB"
+        )
+
+    question = convert_voice_to_text(audio_bytes)
 
     if question in [
         "Could not understand audio",
         "Speech service unavailable"
-    ]:
+    ] or question.startswith("Audio processing failed"):
         raise HTTPException(
             status_code=400,
             detail=question

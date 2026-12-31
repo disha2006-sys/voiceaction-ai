@@ -1,14 +1,17 @@
+
+import io
 import speech_recognition as sr
 
-def convert_voice_to_text():
 
+def convert_voice_to_text(audio_bytes: bytes) -> str:
     recognizer = sr.Recognizer()
 
-    with sr.Microphone() as source:
-        print("Speak something...")
-        audio = recognizer.listen(source)
-
     try:
+        audio_file = io.BytesIO(audio_bytes)
+
+        with sr.AudioFile(audio_file) as source:
+            audio = recognizer.record(source)
+
         text = recognizer.recognize_google(
             audio,
             language="en-IN"
@@ -21,3 +24,6 @@ def convert_voice_to_text():
 
     except sr.RequestError:
         return "Speech service unavailable"
+
+    except Exception:
+        return "Audio processing failed. Please record again."
